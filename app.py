@@ -36,23 +36,10 @@ def short_name(subject):
 
 
 # ==========================================
-# HOME ROUTE
+# COMMON SCRAPER FUNCTION
 # ==========================================
 
-@app.route('/')
-
-def home():
-
-    return "GCET Result API Running"
-
-
-# ==========================================
-# RESULT API
-# ==========================================
-
-@app.route('/result/<seat_no>')
-
-def get_result(seat_no):
+def scrape_result(seat_no):
 
     url = f"https://ums.cvmu.ac.in/GenerateResultHTML/4808/{seat_no}.html"
 
@@ -67,10 +54,7 @@ def get_result(seat_no):
     )
 
     if response.status_code != 200:
-
-        return jsonify({
-            "error": "Result not found"
-        })
+        return None
 
     soup = BeautifulSoup(
         response.text,
@@ -107,10 +91,7 @@ def get_result(seat_no):
         "College Name:",
         ""
     ):
-
-        return jsonify({
-            "error": "Not GCET"
-        })
+        return None
 
     # ==========================================
     # PERFORMANCE
@@ -188,4 +169,94 @@ def get_result(seat_no):
         "performance": performance
     }
 
+    return data
+
+
+# ==========================================
+# HOME ROUTE
+# ==========================================
+
+@app.route('/')
+
+def home():
+
+    return "GCET Result API Running"
+
+
+# ==========================================
+# SINGLE RESULT API
+# ==========================================
+
+@app.route('/result/<seat_no>')
+
+def get_result(seat_no):
+
+    data = scrape_result(seat_no)
+
+    if not data:
+
+        return jsonify({
+            "error": "Result not found"
+        })
+
     return jsonify(data)
+
+
+# ==========================================
+# ALL RESULTS API
+# ==========================================
+
+@app.route('/all-results')
+
+def all_results():
+
+    all_students = []
+
+    fail_count = 0
+
+    seat_no = 1
+
+    prefix = "5204"
+
+    while True:
+
+        current_seat = f"{prefix}{seat_no:03d}"
+
+        print(f"Checking {current_seat}")
+
+        try:
+
+            data = scrape_result(current_seat)
+
+            if not data:
+
+                fail_count += 1
+
+                if fail_count >= 5:
+                    break
+
+                seat_no += 1
+                continue
+
+            fail_count = 0
+
+            all_students.append(data)
+
+            print(f"Saved {current_seat}")
+
+        except Exception as e:
+
+            print(e)
+
+        seat_no += 1
+
+    return jsonify(all_students)
+
+
+# ==========================================
+# RUN
+# ==========================================
+
+if __name__ == "__main__":
+
+    app.run(debug=True)
